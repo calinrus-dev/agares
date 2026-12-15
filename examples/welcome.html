@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Agares — Native Mojo 1.2 Web Engine</title>
+  <style>
+    body {
+      background-color: #0b1120;
+      color: #e2e8f0;
+      padding: 28px;
+    }
+    .hero {
+      background-color: #111827;
+      border: 2px solid #10b981;
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .grid {
+      display: flex;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+    .card {
+      flex-grow: 1;
+      background-color: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 18px;
+    }
+    .accent {
+      color: #10b981;
+    }
+    .link {
+      color: #38bdf8;
+    }
+    .footer {
+      background-color: #0f172a;
+      border-radius: 8px;
+      padding: 14px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <h1>Agares Browser Engine</h1>
+    <p>Clean-room data-oriented web browser written in Mojo 1.2 with a strict C11 PAL, SIMD structural parsers, SoA DOM and layout, 64-byte display lists, and local AI inference integrated with Modular MAX.</p>
+  </header>
+
+  <main>
+    <div class="grid">
+      <section class="card">
+        <h2 class="accent">SIMD Web Parsers</h2>
+        <p>32-byte AVX2 structural scanning locates HTML tags, CSS delimiters, and HTTP headers without scalar byte loops or recursive heap allocations.</p>
+        <a class="link" href="https://github.com/calinrus-dev/agares">Read Architecture</a>
+      </section>
+
+      <section class="card">
+        <h2 class="accent">64B DisplayList &amp; Raster</h2>
+        <p>SoA Flexbox and Block layout emits 64-byte DisplayCmd primitives rasterized across the hybrid-core PAL work-stealing pool into DLPack v1.0 RGBA8 buffers.</p>
+        <a class="link" href="https://github.com/calinrus-dev/malphas-engine">Malphas Companion</a>
+      </section>
+
+      <section class="card">
+        <h2 class="accent">Local AI &amp; MAX</h2>
+        <p>Token-budgeted SemanticTree extraction feeds in-process Mojo SIMD F32 and Q8_0 kernels or local Modular MAX serving endpoints with zero cloud lock-in.</p>
+        <a class="link" href="https://github.com/calinrus-dev/phoenix">Phoenix Companion</a>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <p>Dual-licensed MIT OR Apache-2.0 — Zero legacy browser dependencies.</p>
+  </footer>
+</body>
+</html>

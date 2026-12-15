@@ -1,0 +1,142 @@
+#ifndef AGARES_PAL_H
+#define AGARES_PAL_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/*
+ * Agares C11 Platform Abstraction Layer (PAL).
+ * Single C FFI boundary imported exclusively by src/aga_core/pal.mojo.
+ * All public ABI types use fixed-width <stdint.h> integers or raw pointers.
+ */
+
+#define AGA_PAL_OK           0
+#define AGA_PAL_ERR_INVALID -1
+#define AGA_PAL_ERR_ALLOC   -2
+#define AGA_PAL_ERR_IO      -3
+#define AGA_PAL_ERR_THREAD  -4
+#define AGA_PAL_ERR_LIMIT   -5
+
+/* Work-stealing pool worker callback: processes items in [start_item, end_item). */
+typedef void (*AgaWorkJobFn)(
+    uint32_t start_item,
+    uint32_t end_item,
+    uint32_t worker_id,
+    void*    ctx
+);
+
+/* 64-byte aligned heap allocation. */
+void*    aga_alloc_aligned(uint64_t byte_size, uint64_t alignment);
+void*    aga_alloc_zeroed(uint64_t byte_size, uint64_t alignment);
+void     aga_free_aligned(void* ptr);
+
+/* Monotonic clock, CPU topology, peak RSS (KiB), stderr output & exit. */
+uint64_t aga_time_ns(void);
+uint32_t aga_cpu_count(void);
+uint64_t aga_peak_rss_kb(void);
+void     aga_write_stderr(const uint8_t* data, uint64_t len);
+void     aga_exit(int32_t code);
+
+/* Persistent hybrid-core work-stealing thread pool (N-1 workers + caller = worker 0). */
+int32_t  aga_pool_init(uint32_t max_threads);
+void     aga_pool_dispatch(
+    AgaWorkJobFn fn,
+    void*        ctx,
+    uint32_t     item_count,
+    uint32_t     grain_size,
+    uint32_t     requested_threads
+);
+void     aga_pool_shutdown(void);
+uint32_t aga_pool_thread_count(void);
+
+/* Atomic refcounted 64B-aligned CoW buffer handle (opaque AgaBufferBlock*). */
+void*    aga_buf_alloc(uint64_t byte_size, uint64_t alignment, uint32_t zero_init);
+void     aga_buf_retain(void* handle);
+void     aga_buf_release(void* handle);
+int64_t  aga_buf_refcount(void* handle);
+uint8_t* aga_buf_data(void* handle);
+uint64_t aga_buf_size(void* handle);
+
+/* Safe zero-copy mmap reader (falls back to buffered read on pipes/empty files). */
+int32_t  aga_file_read_open(
+    const char* path,
+    uint8_t**   out_data,
+    uint64_t*   out_size,
+    uint32_t*   out_is_mmap
+);
+void     aga_file_read_close(uint8_t* data, uint64_t size, uint32_t is_mmap);
+
+/* Atomic one-shot file write with 4 MiB chunking and EINTR/short-write retry. */
+int32_t  aga_file_write_all(const char* path, const uint8_t* data, uint64_t size);
+
+/*
+ * Official DLPack v1.0 C ABI structures (https://dmlc.github.io/dlpack/latest/).
+ * Used for zero-copy tensor and framebuffer exchange with Modular MAX / CUDA / PyTorch.
+ */
+#define AGA_DLPACK_MAJOR_VERSION 1u
+#define AGA_DLPACK_MINOR_VERSION 0u
+
+#define AGA_KDL_CPU   1
+#define AGA_KDL_CUDA  2
+
+#define AGA_DLPACK_INT    0u
+#define AGA_DLPACK_UINT   1u
+#define AGA_DLPACK_FLOAT  2u
+
+typedef struct {
+    uint32_t major;
+    uint32_t minor;
+} AgaDLPackVersion;
+
+typedef struct {
+    int32_t device_type;
+    int32_t device_id;
+} AgaDLDevice;
+
+typedef struct {
+    uint8_t  code;
+    uint8_t  bits;
+    uint16_t lanes;
+} AgaDLDataType;
+
+typedef struct {
+    void*         data;
+    AgaDLDevice   device;
+    int32_t       ndim;
+    AgaDLDataType dtype;
+    int64_t*      shape;
+    int64_t*      strides;
+    uint64_t      byte_offset;
+} AgaDLTensor;
+
+typedef struct AgaDLManagedTensorVersioned {
+    AgaDLPackVersion version;
+    void*            manager_ctx;
+    void (*deleter)(struct AgaDLManagedTensorVersioned* self);
+    uint64_t         flags;
+    AgaDLTensor      dl_tensor;
+} AgaDLManagedTensorVersioned;
+
+AgaDLManagedTensorVersioned* aga_dlpack_export_buffer(
+    void*          buf_handle,
+    uint64_t       byte_offset,
+    int32_t        device_type,
+    int32_t        device_id,
+    uint8_t        dtype_code,
+    uint8_t        dtype_bits,
+    int32_t        ndim,
+    const int64_t* shape,
+    const int64_t* strides,
+    uint64_t       flags
+);
+
+void aga_dlpack_consume_and_release(AgaDLManagedTensorVersioned* tensor);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* AGARES_PAL_H */

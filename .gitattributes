@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.c text eol=lf
+*.h text eol=lf
+*.mojo text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+*.yml text eol=lf
+*.html text eol=lf
+*.css text eol=lf

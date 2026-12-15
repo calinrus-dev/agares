@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Agares Telemetry &amp; AI Dashboard</title>
+  <style>
+    body { background-color: #090d16; color: #f1f5f9; padding: 24px; }
+    .topbar { display: flex; justify-content: space-between; background-color: #111827; padding: 16px; border-radius: 8px; margin-bottom: 16px; }
+    .metrics { display: flex; gap: 14px; margin-bottom: 16px; }
+    .metric { flex-grow: 1; background-color: #172033; border: 1px solid #26344d; border-radius: 8px; padding: 14px; }
+    .ok { color: #10b981; }
+    .warn { color: #eab308; }
+  </style>
+</head>
+<body>
+  <nav class="topbar">
+    <h2>Agares Runtime Console</h2>
+    <a href="https://agares.dev/docs">Documentation</a>
+  </nav>
+  <main>
+    <div class="metrics">
+      <article class="metric">
+        <h3 class="ok">C11 PAL &amp; TLS 1.3</h3>
+        <p>Strict C11 static archive verified under AddressSanitizer and UndefinedBehaviorSanitizer with dlopen TLS.</p>
+      </article>
+      <article class="metric">
+        <h3 class="ok">DLPack v1.0 Zero-Copy</h3>
+        <p>Atomic refcounted 64B-aligned buffers export directly to MAX, CUDA, and PyTorch without memory copies.</p>
+      </article>
+      <article class="metric">
+        <h3 class="warn">Privacy Shield</h3>
+        <p>In-process DOM signal classifier inspects script sources and third-party trackers before execution.</p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>
