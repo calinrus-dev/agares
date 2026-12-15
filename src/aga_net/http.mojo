@@ -2,11 +2,21 @@
 
 from std.benchmark import keep
 from aga_core import (
+    AGA_ENC_BROTLI,
+    AGA_ENC_CAP_BROTLI,
+    AGA_ENC_CAP_GZIP,
+    AGA_ENC_CAP_ZSTD,
+    AGA_ENC_DEFLATE,
+    AGA_ENC_GZIP,
+    AGA_ENC_IDENTITY,
+    AGA_ENC_ZSTD,
     BufferRef,
     ascii_tolower_byte,
     bytes_eq_ignore_ascii_case,
     copy_bytes,
     is_ascii_ws,
+    pal_net_codec_caps,
+    pal_net_decompress,
     simd_find_byte,
     slice_to_lower_string,
     slice_to_string,
@@ -189,6 +199,7 @@ def parse_http_response(ptr: Pointer[UInt8, ImmutAnyOrigin], length: Int) raises
     var has_content_len = False
     var content_len = 0
     var is_chunked = False
+    var content_enc = AGA_ENC_IDENTITY
 
     while pos < length:
         if pos > MAX_HTTP_HEADER_BYTES:
@@ -227,6 +238,16 @@ def parse_http_response(ptr: Pointer[UInt8, ImmutAnyOrigin], length: Int) raises
                 is_chunked = True
         elif name == "content-type":
             resp.content_type = val
+        elif name == "content-encoding":
+            var enc_low = slice_to_lower_string(ptr, vs, ve - vs)
+            if enc_low == "gzip" or enc_low == "x-gzip":
+                content_enc = AGA_ENC_GZIP
+            elif enc_low == "deflate":
+                content_enc = AGA_ENC_DEFLATE
+            elif enc_low == "br":
+                content_enc = AGA_ENC_BROTLI
+            elif enc_low == "zstd":
+                content_enc = AGA_ENC_ZSTD
 
         resp.headers.append(HttpHeader(name, val))
         pos = lf + 1
@@ -235,17 +256,26 @@ def parse_http_response(ptr: Pointer[UInt8, ImmutAnyOrigin], length: Int) raises
         var decoded = decode_chunked_body(ptr, pos, length)
         resp.body = decoded[0].copy()
         resp.body_len = decoded[1]
-        return resp^
+    else:
+        var avail = length - pos
+        var body_n = content_len if (has_content_len and content_len < avail) else avail
+        if body_n > MAX_HTTP_BODY_BYTES:
+            raise Error("HTTP body exceeds size limit")
+        var buf = BufferRef(body_n if body_n > 0 else 1, 64, True)
+        if body_n > 0:
+            copy_bytes(buf.data_addr(), Int(ptr) + pos, body_n)
+        resp.body = buf^
+        resp.body_len = body_n
 
-    var avail = length - pos
-    var body_n = content_len if (has_content_len and content_len < avail) else avail
-    if body_n > MAX_HTTP_BODY_BYTES:
-        raise Error("HTTP body exceeds size limit")
-    var buf = BufferRef(body_n if body_n > 0 else 1, 64, True)
-    if body_n > 0:
-        copy_bytes(buf.data_addr(), Int(ptr) + pos, body_n)
-    resp.body = buf^
-    resp.body_len = body_n
+    if content_enc != AGA_ENC_IDENTITY and resp.body_len > 0:
+        var dec = pal_net_decompress(content_enc, resp.body.data_addr(), resp.body_len, MAX_HTTP_BODY_BYTES)
+        var out_buf = BufferRef(dec.size if dec.size > 0 else 1, 64, True)
+        if dec.size > 0:
+            copy_bytes(out_buf.data_addr(), dec.addr, dec.size)
+        var out_n = dec.size
+        keep(dec)
+        resp.body = out_buf^
+        resp.body_len = out_n
     return resp^
 
 
@@ -254,6 +284,20 @@ def build_http_get_request(host: String, port: Int, target: String, use_tls: Boo
     var def_port = 443 if use_tls else 80
     if port != def_port and port > 0:
         host_hdr += ":" + String(port)
+    var caps = pal_net_codec_caps()
+    var enc_hdr = String()
+    if (caps & AGA_ENC_CAP_GZIP) != 0:
+        enc_hdr += "gzip"
+    if (caps & AGA_ENC_CAP_BROTLI) != 0:
+        if enc_hdr.byte_length() > 0:
+            enc_hdr += ", "
+        enc_hdr += "br"
+    if (caps & AGA_ENC_CAP_ZSTD) != 0:
+        if enc_hdr.byte_length() > 0:
+            enc_hdr += ", "
+        enc_hdr += "zstd"
+    if enc_hdr.byte_length() == 0:
+        enc_hdr = "identity"
     return (
         "GET "
         + target
@@ -261,8 +305,10 @@ def build_http_get_request(host: String, port: Int, target: String, use_tls: Boo
         + "Host: "
         + host_hdr
         + "\r\n"
-        + "User-Agent: Agares/0.1 (Mojo 1.2)\r\n"
+        + "User-Agent: Agares/0.2 (Mojo 1.2)\r\n"
         + "Accept: text/html,text/css,application/json,*/*;q=0.8\r\n"
-        + "Accept-Encoding: identity\r\n"
+        + "Accept-Encoding: "
+        + enc_hdr
+        + "\r\n"
         + "Connection: close\r\n\r\n"
     )

@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DIST_DIR = ROOT / "dist"
 PKG_DIR = DIST_DIR / "packages"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 STANDALONE_PKGS = (
     "aga_core",

@@ -43,6 +43,17 @@ class _MockHttpAndMaxHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
+        if self.path == "/gzip":
+            import gzip
+            raw_html = b"<!DOCTYPE html><html><head><title>Gzipped Live Page</title></head><body><h1>Compressed OK</h1></body></html>"
+            body = gzip.compress(raw_html)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         body = (
             b"<!DOCTYPE html><html><head><title>Live HTTP Page</title></head>"
             b"<body><h1>Served Over Socket</h1><p>Agares C11 PAL fetched this page.</p></body></html>"
@@ -83,10 +94,11 @@ def main() -> int:
 
     # 1. Help, version, devices JSON
     out = run_cli("--version").stdout
-    assert "agares 0.1.0" in out
+    assert "agares 0.2.0" in out
     dev = json.loads(run_cli("devices", "--json").stdout)
     assert dev["cpus"] >= 1
     assert isinstance(dev["tls"], bool)
+    assert "http_codecs" in dev
 
     # 2. Parse, layout, render PPM, semantic, offline AI on welcome.html
     parsed = run_cli("parse", "examples/welcome.html", "--stats").stdout
@@ -117,6 +129,9 @@ def main() -> int:
     try:
         fetched = run_cli("parse", f"http://127.0.0.1:{port}/redirect", "--stats").stdout
         assert "Live HTTP Page" in fetched
+
+        gz_fetched = run_cli("parse", f"http://127.0.0.1:{port}/gzip", "--stats").stdout
+        assert "Gzipped Live Page" in gz_fetched
 
         dev_max = json.loads(run_cli("devices", "--json", "--max-url", f"http://127.0.0.1:{port}").stdout)
         assert dev_max["max_serve"] is True

@@ -2,7 +2,7 @@
 
 from std.benchmark import keep
 from std.math import exp, sqrt
-from aga_core import BufferRef, DLPackHandle, pal_pool_dispatch
+from aga_core import BufferRef, DLPackHandle, pal_gpu_matvec_f32, pal_pool_dispatch
 
 comptime SIMD_F32_W: Int = 8
 comptime Q8_BLOCK_SIZE: Int = 32
@@ -152,6 +152,26 @@ def matvec_f32_simd(
     keep(weights)
     keep(x)
     keep(out_y)
+
+
+def matvec_f32_gpu(
+    weights: TensorF32, x: TensorF32, mut out_y: TensorF32, iters: Int = 1
+) raises -> Tuple[Float64, Float64]:
+    """Executes warp-reduced F32 GEMV on CUDA/NVRTC GPU; returns (vram_us, pcie_us)."""
+    if x.numel() < weights.cols or out_y.numel() < weights.rows:
+        raise Error("matvec_f32_gpu dimension mismatch")
+    var res = pal_gpu_matvec_f32(
+        weights.storage.data_addr(),
+        x.storage.data_addr(),
+        out_y.storage.data_addr(),
+        weights.rows,
+        weights.cols,
+        iters,
+    )
+    keep(weights)
+    keep(x)
+    keep(out_y)
+    return res
 
 
 struct Q8Matrix(Copyable, Movable):

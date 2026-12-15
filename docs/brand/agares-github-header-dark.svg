@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 340" width="1280" height="340">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090D16"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="22%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.16"/>
+      <stop offset="55%" stop-color="#38BDF8" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#090D16" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="0.7" stroke-opacity="0.35"/>
+    </pattern>
+  </defs>
+  <rect x="0" y="0" width="1280" height="340" rx="20" fill="url(#bg)"/>
+  <rect x="0" y="0" width="1280" height="340" rx="20" fill="url(#grid)"/>
+  <rect x="0" y="0" width="1280" height="340" rx="20" fill="url(#glow)"/>
+  <rect x="1" y="1" width="1278" height="338" rx="19" fill="none" stroke="#1E293B" stroke-width="2"/>
+
+  <g transform="translate(86, 56) scale(0.95)" shape-rendering="geometricPrecision">
+    <polygon points="120.00,28.00 144.00,28.00 206.00,206.00 174.00,206.00 120.00,56.00" fill="#64748B"/>
+    <polygon points="68.00,152.00 172.00,152.00 182.00,174.00 58.00,174.00" fill="#CBD5E1"/>
+    <polygon points="120.00,28.00 96.00,28.00 34.00,206.00 66.00,206.00 120.00,56.00" fill="#F8FAFC"/>
+    <polygon points="120.00,86.00 146.00,154.00 120.00,140.00 94.00,154.00" fill="#CBD5E1"/>
+    <polygon points="120.00,102.00 132.00,122.00 120.00,134.00 108.00,122.00" fill="#10B981"/>
+  </g>
+
+  <text x="356" y="146" fill="#F8FAFC" font-family="Adwaita Sans, Fira Sans, Noto Sans, sans-serif" font-size="76" font-weight="800" letter-spacing="6">AGARES</text>
+  <text x="360" y="192" fill="#94A3B8" font-family="Adwaita Sans, Fira Sans, Noto Sans, sans-serif" font-size="23" font-weight="500">Clean-Room Data-Oriented Web Browser Engine  |  Mojo 1.2 + C11 PAL + Modular MAX</text>
+
+  <g font-family="JetBrainsMonoNL Nerd Font, Fira Code, monospace" font-size="14" font-weight="600">
+    <rect x="360" y="224" width="170" height="34" rx="17" fill="#131C2E" stroke="#1E3A34" stroke-width="1.5"/>
+    <text x="445" y="246" fill="#10B981" text-anchor="middle">32B SIMD PARSERS</text>
+
+    <rect x="544" y="224" width="176" height="34" rx="17" fill="#131C2E" stroke="#1E293B" stroke-width="1.5"/>
+    <text x="632" y="246" fill="#F8FAFC" text-anchor="middle">64B DISPLAY LIST</text>
+
+    <rect x="734" y="224" width="184" height="34" rx="17" fill="#131C2E" stroke="#1E293B" stroke-width="1.5"/>
+    <text x="826" y="246" fill="#38BDF8" text-anchor="middle">WAYLAND / XCB PAL</text>
+
+    <rect x="932" y="224" width="214" height="34" rx="17" fill="#131C2E" stroke="#1E3A34" stroke-width="1.5"/>
+    <text x="1039" y="246" fill="#10B981" text-anchor="middle">LOCAL AI + MAX + CUDA</text>
+  </g>
+</svg>

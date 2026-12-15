@@ -4,6 +4,7 @@ from std.benchmark import keep
 from aga_ai import (
     Q8Matrix,
     TensorF32,
+    matvec_f32_gpu,
     matvec_f32_simd,
     matvec_q8_0_simd,
 )
@@ -75,6 +76,7 @@ def run_builtin_bench(
     iters: Int = 7,
     threads: Int = 0,
     as_json: Bool = False,
+    run_gpu: Bool = False,
 ) raises:
     var html = _generate_synthetic_html(cards)
     var hb = html.as_bytes()
@@ -188,8 +190,50 @@ def run_builtin_bench(
     var flops = 2.0 * Float64(m_rows) * Float64(m_cols)
     var f32_gflops = (flops / 1e9) / (med_f32 / 1e6) if med_f32 > 0.0 else 0.0
     var q8_gflops = (flops / 1e9) / (med_q8 / 1e6) if med_q8 > 0.0 else 0.0
+
     var rss_kb = pal_peak_rss_kb()
     var eff_threads = threads if threads > 0 else pal_cpu_count()
+
+    # Optional CUDA/NVRTC GPU GEMV benchmark (4096x4096 LLM projection layer, 64 MiB) + accuracy vs CPU AVX2.
+    var gpu_ok = False
+    var gpu_vram_us: Float64 = 0.0
+    var gpu_pcie_us: Float64 = 0.0
+    var gpu_vram_gflops: Float64 = 0.0
+    var gpu_cpu_us: Float64 = 0.0
+    var gpu_mae: Float64 = 0.0
+    if run_gpu:
+        var gr = 4096
+        var gc = 4096
+        var gw = TensorF32(gr, gc, False)
+        var gx = TensorF32(1, gc, False)
+        var gy_cpu = TensorF32(1, gr, True)
+        var gy_gpu = TensorF32(1, gr, True)
+        var gwp = gw.write_ptr()
+        var gxp = gx.write_ptr()
+        for i in range(gr * gc):
+            gwp[unsafe_offset=i] = Float32(((i * 17) % 200) - 100) * 0.002
+        for i in range(gc):
+            gxp[unsafe_offset=i] = Float32(((i * 11) % 100) - 50) * 0.01
+        matvec_f32_simd(gw, gx, gy_cpu, threads)
+        var c0 = pal_time_ns()
+        for _ in range(5):
+            matvec_f32_simd(gw, gx, gy_cpu, threads)
+        var c1 = pal_time_ns()
+        gpu_cpu_us = (Float64(c1 - c0) / 1000.0) / 5.0
+        try:
+            var gres = matvec_f32_gpu(gw, gx, gy_gpu, 30)
+            gpu_vram_us = gres[0]
+            gpu_pcie_us = gres[1]
+            var gflops_4k = 2.0 * Float64(gr) * Float64(gc)
+            gpu_vram_gflops = (gflops_4k / 1e9) / (gpu_vram_us / 1e6) if gpu_vram_us > 0.0 else 0.0
+            var err_sum: Float64 = 0.0
+            for i in range(gr):
+                var d = Float64(gy_cpu.read_ptr()[unsafe_offset=i]) - Float64(gy_gpu.read_ptr()[unsafe_offset=i])
+                err_sum += d if d >= 0.0 else -d
+            gpu_mae = err_sum / Float64(gr)
+            gpu_ok = True
+        except:
+            gpu_ok = False
 
     if as_json:
         print(
@@ -235,13 +279,25 @@ def run_builtin_bench(
             + String(med_q8)
             + ',"ai_q8_gflops":'
             + String(q8_gflops)
+            + ',"gpu_bench_ok":'
+            + ("true" if gpu_ok else "false")
+            + ',"gpu_gemv_2048_vram_us":'
+            + String(gpu_vram_us)
+            + ',"gpu_gemv_2048_pcie_us":'
+            + String(gpu_pcie_us)
+            + ',"gpu_gemv_2048_gflops":'
+            + String(gpu_vram_gflops)
+            + ',"gpu_gemv_2048_cpu_us":'
+            + String(gpu_cpu_us)
+            + ',"gpu_gemv_2048_mae":'
+            + String(gpu_mae)
             + ',"peak_rss_kb":'
             + String(rss_kb)
             + "}"
         )
         return
 
-    print("Agares 0.1.0 Built-in Benchmark (median of " + String(runs) + " warm runs)")
+    print("Agares 0.2.0 Built-in Benchmark (median of " + String(runs) + " warm runs)")
     print(
         "  Document : "
         + String(cards)
@@ -264,4 +320,21 @@ def run_builtin_bench(
     print("  SIMD Raster (MT)      : " + String(med_rmt) + " us (" + String(rmt_mpix_s) + " MPix/s)")
     print("  AI F32 GEMV 512x1024  : " + String(med_f32) + " us (" + String(f32_gflops) + " GFLOP/s)")
     print("  AI Q8_0 GEMV 512x1024 : " + String(med_q8) + " us (" + String(q8_gflops) + " GFLOP/s)")
+    if gpu_ok:
+        var sp = gpu_cpu_us / gpu_vram_us if gpu_vram_us > 0.0 else 0.0
+        print(
+            "  GPU CUDA GEMV 4096^2  : "
+            + String(gpu_vram_us)
+            + " us VRAM ("
+            + String(gpu_vram_gflops)
+            + " GFLOP/s, "
+            + String(sp)
+            + "x vs "
+            + String(eff_threads)
+            + "T CPU "
+            + String(gpu_cpu_us)
+            + " us, MAE="
+            + String(gpu_mae)
+            + ")"
+        )
     print("  Peak RSS              : " + String(rss_kb) + " KiB")

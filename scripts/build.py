@@ -17,6 +17,7 @@ PAL_SOURCES = (
     PAL_DIR / "aga_pal.c",
     PAL_DIR / "aga_net.c",
     PAL_DIR / "aga_max.c",
+    PAL_DIR / "aga_window.c",
 )
 PAL_LIB = BUILD_DIR / "libagares_pal.a"
 CLI_BIN = BUILD_DIR / "agares"

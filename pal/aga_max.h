@@ -8,9 +8,8 @@ extern "C" {
 #endif
 
 /*
- * Agares Hardware Accelerator & Modular MAX Runtime Bridge.
- * Uses runtime dlopen for CUDA/NVRTC/Vulkan and bounded local HTTP/IPC for Modular MAX Serve
- * so the core engine stays clean-room MIT/Apache-2.0 with zero proprietary link dependencies.
+ * Agares Hardware Accelerator, Runtime-Loaded CUDA/NVRTC GPU Compute & Modular MAX Bridge.
+ * Zero link-time CUDA/Vulkan/MAX dependencies; degrades cleanly on CPU-only hosts.
  */
 
 #define AGA_CAP_TLS        (1u << 0)
@@ -32,8 +31,26 @@ typedef struct {
     uint8_t  gpu_name[128];
 } AgaAccelInfo;
 
-/* Probes TLS, CUDA Driver, NVRTC, Vulkan 1.3 loader, and local Modular MAX endpoint. */
+/* Probes TLS, CUDA Driver, NVRTC, Vulkan loader, and local Modular MAX endpoint. */
 int32_t aga_accel_probe(const char* max_host, uint32_t max_port, AgaAccelInfo* out_info);
+
+/*
+ * Executes warp-reduced F32 GEMV (`y = W @ x`) on GPU via runtime dlopen CUDA + NVRTC JIT
+ * (SM-targeted PTX cached on disk by FNV-1a source hash). Returns 0 on success.
+ */
+int32_t aga_gpu_matvec_f32(
+    const float* w_host,
+    const float* x_host,
+    float*       y_host,
+    uint32_t     rows,
+    uint32_t     cols,
+    uint32_t     iters,
+    double*      out_vram_us,
+    double*      out_pcie_us
+);
+
+/* Releases cached CUDA module/context resources (safe no-op if unused). */
+void aga_gpu_shutdown(void);
 
 /*
  * Sends an HTTP/1.1 JSON POST request to a local Modular MAX Serve endpoint.

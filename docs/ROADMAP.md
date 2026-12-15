@@ -18,12 +18,14 @@ Honest milestone plan separating verified v0.1 capabilities from planned browser
 
 ---
 
-## v0.2 — Live Native Window, Vulkan 1.3 GPU Compositor & Modern Networking (Next)
+## v0.2 — Native Wayland/XCB Window, Compressed HTTP & CUDA/NVRTC GPU Compute (Shipped Core / In Progress)
 
-- [ ] Native Wayland + XCB windowing in `pal/` (`0.0%` CPU idle wait via `epoll`, HiDPI scaling, keyboard/mouse/scroll/cursor normalization — reusing the battle-tested C11 PAL design patterns from Malphas Engine)
-- [ ] Vulkan 1.3 GPU Compositor consuming Agares's exact `64 B` `DisplayCmd` buffer directly (hardware rounded-rect SDF, Kawase backdrop blur, glyph SDF atlas, damage-rect partial recompositing at 120–240 Hz)
-- [ ] TrueType/OpenType text shaping & font fallback (`HarfBuzz` / `FreeType` or clean-room SDF glyph baking) plus compressed image decoding (`PNG`, `JPEG`, `WebP`, `AVIF` via clean-room BSD libraries)
-- [ ] HTTP/2 multiplexed framing (`HPACK` + stream prioritization), `gzip`/`brotli`/`zstd` content decoding, and HTTP/3 (QUIC) transport
+- [x] Zero-header `dlopen` native Wayland (`wl_shm` + `xdg-shell`) + XCB fallback browser window (`pal/aga_window.c`, `agares open`, `0.0%` CPU idle wait via `poll(-1)`, editable URL bar, `<a href>` click navigation, scroll, live telemetry bar, and `Ctrl+K` AI/MAX sidebar)
+- [x] Streaming anti-zip-bomb `gzip` / `deflate` / `brotli` / `zstd` HTTP `Content-Encoding` decompression via `dlopen` (`pal/aga_net.c` + `aga_net`)
+- [x] Runtime `dlopen` **CUDA Driver + NVRTC JIT** GPU compute (`pal/aga_max.c`, vectorized `float4` GEMV `177.4 GFLOP/s` / `13.40x` vs 20T CPU AVX2 on RTX 3070 Ti with FNV-1a PTX disk cache)
+- [ ] Vulkan 1.3 GPU Compositor consuming Agares's exact `64 B` `DisplayCmd` buffer directly (hardware rounded-rect SDF, Kawase backdrop blur, SDF glyph atlas, damage-rect partial recompositing at 120–240 Hz)
+- [ ] TrueType/OpenType text shaping & font fallback plus compressed image decoding (`PNG`, `JPEG`, `WebP`, `AVIF` via clean-room BSD libraries)
+- [ ] HTTP/2 multiplexed framing (`HPACK` + stream prioritization) and HTTP/3 (QUIC) transport
 - [ ] CSS Grid layout, `position: absolute/fixed/sticky`, `z-index` stacking contexts, media queries, and parallel work-stealing style calculation across the PAL pool
 
 ---

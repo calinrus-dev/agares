@@ -16,6 +16,7 @@ from .tensor_ops import (
     TensorF32,
     cosine_similarity_simd,
     dot_f32_simd,
+    matvec_f32_gpu,
     matvec_f32_simd,
     matvec_q8_0_simd,
     rmsnorm_simd,

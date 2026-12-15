@@ -86,7 +86,7 @@ def main() -> int:
     cards = 300
     iters = 9
     raw = subprocess.check_output(
-        [str(BIN), "bench", "--cards", str(cards), "--viewport", "1280x720", "--iters", str(iters), "--json"],
+        [str(BIN), "bench", "--cards", str(cards), "--viewport", "1280x720", "--iters", str(iters), "--gpu", "--json"],
         cwd=ROOT,
         text=True,
     ).strip()
@@ -116,6 +116,20 @@ def main() -> int:
     BENCH_DIR.mkdir(parents=True, exist_ok=True)
     (BENCH_DIR / "results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
 
+    gpu_row = ""
+    if data.get("gpu_bench_ok"):
+        sp = (
+            data["gpu_gemv_2048_cpu_us"] / data["gpu_gemv_2048_vram_us"]
+            if data["gpu_gemv_2048_vram_us"] > 0
+            else 0.0
+        )
+        gpu_row = (
+            f'| **GPU CUDA/NVRTC `F32` GEMV (`4096x4096`, VRAM)** '
+            f'| **{data["gpu_gemv_2048_vram_us"]:.1f} us** '
+            f'| **{data["gpu_gemv_2048_gflops"]:.1f} GFLOP/s** '
+            f'| **{sp:.2f}x** vs {data["threads"]}T CPU AVX2 (`{data["gpu_gemv_2048_cpu_us"]:.1f} us`), `MAE={data["gpu_gemv_2048_mae"]:.2e}` |\n'
+        )
+
     md = f"""# Agares Benchmark Report
 
 Measured locally via `python3 bench/run_bench.py` (median of {iters} warm runs in RAM, zero disk I/O in hot loops).
@@ -139,7 +153,7 @@ Measured locally via `python3 bench/run_bench.py` (median of {iters} warm runs i
 | **SIMD Tile Rasterizer (MT, {data["threads"]}T)** | **{data["raster_mt_us"]:.1f} us** | **{data["raster_mt_mpix_s"]:.1f} MPix/s** | Hybrid-core PAL work-stealing pool (`{data["raster_1t_us"] / data["raster_mt_us"] if data["raster_mt_us"] > 0 else 1.0:.2f}x` MT scaling) |
 | **Tier-0 Local AI `F32` GEMV (`512x1024`)** | **{data["ai_f32_gemv_us"]:.1f} us** | **{data["ai_f32_gflops"]:.2f} GFLOP/s** | 8-wide AVX2 FMA + PAL pool (`MAE < 1e-4` vs `Float64`) |
 | **Tier-0 Local AI `Q8_0` GEMV (`512x1024`)** | **{data["ai_q8_gemv_us"]:.1f} us** | **{data["ai_q8_gflops"]:.2f} GFLOP/s** | Block-32 `Int8` weights + register dequantization |
-| **Peak Process RSS** | — | **{data["peak_rss_kb"] / 1024.0:.1f} MiB** (`{data["peak_rss_kb"]:,} KiB`) | Entire browser pipeline + rasterizer + AI weights |
+{gpu_row}| **Peak Process RSS** | — | **{data["peak_rss_kb"] / 1024.0:.1f} MiB** (`{data["peak_rss_kb"]:,} KiB`) | Entire browser pipeline + rasterizer + AI weights |
 
 Raw JSON recorded in [`bench/results.json`](results.json).
 """

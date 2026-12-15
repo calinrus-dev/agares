@@ -3,6 +3,7 @@
 #include "aga_max.h"
 #include "aga_net.h"
 #include "aga_pal.h"
+#include "aga_window.h"
 
 #include <assert.h>
 #include <stdatomic.h>
@@ -132,6 +133,9 @@ static void test_file_io(void) {
 
 static void test_accel_and_net_guards(void) {
     assert(aga_accel_probe(NULL, 0u, NULL) == AGA_PAL_ERR_INVALID);
+    assert(aga_gpu_matvec_f32(NULL, NULL, NULL, 0u, 0u, 1u, NULL, NULL) == AGA_PAL_ERR_INVALID);
+    assert(aga_win_open(0u, 0u, "bad") == NULL);
+    assert(aga_win_backend(NULL) == AGA_WIN_BACKEND_NONE);
     assert(aga_cpu_count() >= 1u);
     assert(aga_time_ns() > 0u);
 
@@ -140,6 +144,22 @@ static void test_accel_and_net_guards(void) {
     assert(aga_net_exchange("", 80u, 0u, (const uint8_t*)"GET /", 5u, 100u, 1024u, &resp, &resp_len) == AGA_NET_ERR_INVALID);
     assert(aga_max_http_post_json(NULL, 8000u, "/v1/chat/completions", (const uint8_t*)"{}", 2u, 100u, &resp, &resp_len) == AGA_NET_ERR_INVALID);
     assert(resp == NULL);
+
+    /* Real gzip decompression test ("hello agares" gzipped via RFC 1952). */
+    if (aga_net_codec_caps() & AGA_ENC_CAP_GZIP) {
+        static const uint8_t gz_hello[] = {
+            0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff,
+            0xcb, 0x48, 0xcd, 0xc9, 0xc9, 0x57, 0x48, 0x4c, 0x4f, 0x2c,
+            0x4a, 0x2d, 0x06, 0x00, 0xb8, 0x1f, 0x21, 0x2e, 0x0c, 0x00,
+            0x00, 0x00
+        };
+        uint8_t* dec = NULL;
+        uint64_t dec_len = 0u;
+        assert(aga_net_decompress(AGA_ENC_GZIP, gz_hello, sizeof(gz_hello), 1024u, &dec, &dec_len) == AGA_NET_OK);
+        assert(dec_len == 12u);
+        assert(memcmp(dec, "hello agares", 12u) == 0);
+        aga_free_aligned(dec);
+    }
 }
 
 int main(void) {

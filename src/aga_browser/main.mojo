@@ -3,9 +3,14 @@
 from std.sys import argv
 from aga_ai import MaxClient, analyze_page_signals
 from aga_core import (
+    AGA_ENC_CAP_BROTLI,
+    AGA_ENC_CAP_GZIP,
+    AGA_ENC_CAP_ZSTD,
     pal_accel_probe,
     pal_cpu_count,
     pal_exit,
+    pal_gpu_shutdown,
+    pal_net_codec_caps,
     pal_peak_rss_kb,
     pal_pool_shutdown,
     pal_write_stderr,
@@ -13,12 +18,14 @@ from aga_core import (
 from aga_dom import NODE_ELEMENT, NODE_TEXT, extract_semantic_tree
 from aga_browser.bench_cmd import run_builtin_bench
 from aga_browser.engine import BrowserEngine
+from aga_browser.window_app import run_interactive_browser
 
 
 def print_help():
-    print("Agares 0.1.0 — Clean-room data-oriented web browser engine in Mojo 1.2 + C11 PAL")
+    print("Agares 0.2.0 — Clean-room data-oriented web browser engine in Mojo 1.2 + C11 PAL")
     print("")
     print("Usage:")
+    print("  agares open [url_or_path] [--viewport WxH] [--max-url URL] [--threads N]")
     print("  agares devices [--json] [--max-url http://127.0.0.1:8000]")
     print("  agares fetch <url_or_path> [--headers]")
     print("  agares parse <url_or_path> [--stats] [--tree]")
@@ -26,7 +33,7 @@ def print_help():
     print("  agares render <url_or_path> -o <out.ppm> [--viewport WxH] [--threads N]")
     print("  agares semantic <url_or_path> [--budget N]")
     print('  agares ai <url_or_path> [--query "..."] [--budget N] [--top K] [--max-url URL] [--model NAME] [--offline]')
-    print("  agares bench [--cards N] [--viewport WxH] [--iters K] [--threads N] [--json]")
+    print("  agares bench [--cards N] [--viewport WxH] [--iters K] [--threads N] [--gpu] [--json]")
 
 
 def _parse_viewport(spec: String) raises -> Tuple[Int, Int]:
@@ -50,13 +57,29 @@ def _cmd_devices(as_json: Bool, max_url: String):
     var info = client.probe()
     var cpus = pal_cpu_count()
     var vram_mib = info.cuda_vram_bytes // (1024 * 1024)
+    var codecs = pal_net_codec_caps()
+    var enc_list = String()
+    if (codecs & AGA_ENC_CAP_GZIP) != 0:
+        enc_list += "gzip"
+    if (codecs & AGA_ENC_CAP_BROTLI) != 0:
+        if enc_list.byte_length() > 0:
+            enc_list += ","
+        enc_list += "br"
+    if (codecs & AGA_ENC_CAP_ZSTD) != 0:
+        if enc_list.byte_length() > 0:
+            enc_list += ","
+        enc_list += "zstd"
+    if enc_list.byte_length() == 0:
+        enc_list = "identity"
     if as_json:
         print(
             '{"cpus":'
             + String(cpus)
             + ',"tls":'
             + ("true" if info.has_tls() else "false")
-            + ',"cuda":'
+            + ',"http_codecs":"'
+            + enc_list
+            + '","cuda":'
             + ("true" if info.has_cuda() else "false")
             + ',"cuda_devices":'
             + String(info.cuda_device_count)
@@ -84,9 +107,10 @@ def _cmd_devices(as_json: Bool, max_url: String):
         )
         return
 
-    print("Agares 0.1.0 Runtime & Accelerator Discovery")
+    print("Agares 0.2.0 Runtime & Accelerator Discovery")
     print("  CPU Logical Threads : " + String(cpus) + " (hybrid-core PAL work-stealing pool)")
     print("  TLS 1.3 (dlopen)    : " + ("available (libssl)" if info.has_tls() else "unavailable"))
+    print("  HTTP Codecs (dlopen): " + enc_list)
     if info.has_cuda():
         print(
             "  CUDA Driver         : "
@@ -328,7 +352,35 @@ def _dispatch() raises:
         print_help()
         return
     if cmd == "--version" or cmd == "-V":
-        print("agares 0.1.0 (Mojo 1.2 + C11 PAL)")
+        print("agares 0.2.0 (Mojo 1.2 + C11 PAL)")
+        return
+
+    if cmd == "open":
+        var target = String("examples/welcome.html")
+        var vw = 1280
+        var vh = 800
+        var max_url = String("http://127.0.0.1:8000")
+        var threads = 0
+        var i = 2
+        if i < argc and not String(args[i]).startswith("-"):
+            target = String(args[i])
+            i += 1
+        while i < argc:
+            var a = String(args[i])
+            if a == "--viewport" and i + 1 < argc:
+                var vp = _parse_viewport(String(args[i + 1]))
+                vw = vp[0]
+                vh = vp[1]
+                i += 2
+            elif a == "--max-url" and i + 1 < argc:
+                max_url = String(args[i + 1])
+                i += 2
+            elif (a == "--threads" or a == "-t") and i + 1 < argc:
+                threads = Int(String(args[i + 1]))
+                i += 2
+            else:
+                raise Error("Unknown flag for agares open: " + a)
+        run_interactive_browser(target, vw, vh, max_url, threads)
         return
 
     if cmd == "devices":
@@ -488,6 +540,7 @@ def _dispatch() raises:
         var iters = 7
         var threads = 0
         var as_json = False
+        var run_gpu = False
         var i = 2
         while i < argc:
             var a = String(args[i])
@@ -508,9 +561,12 @@ def _dispatch() raises:
             elif a == "--json":
                 as_json = True
                 i += 1
+            elif a == "--gpu":
+                run_gpu = True
+                i += 1
             else:
                 raise Error("Unknown flag for agares bench: " + a)
-        run_builtin_bench(cards, vw, vh, iters, threads, as_json)
+        run_builtin_bench(cards, vw, vh, iters, threads, as_json, run_gpu)
         return
 
     raise Error("Unknown command: " + cmd)
@@ -519,7 +575,9 @@ def _dispatch() raises:
 def main():
     try:
         _dispatch()
+        pal_gpu_shutdown()
         pal_pool_shutdown()
     except e:
+        pal_gpu_shutdown()
         pal_write_stderr("agares error: " + String(e) + "\n")
         pal_exit(1)

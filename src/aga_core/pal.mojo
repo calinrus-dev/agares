@@ -486,3 +486,197 @@ def pal_max_http_post_json(
     if rc != AGA_NET_OK:
         raise Error("MAX Serve HTTP POST failed with code " + String(rc))
     return RawOwnedBytes(out_addr, Int(out_len))
+
+
+# ==================== Content-Encoding Decoders & CUDA/NVRTC GPU ====================
+
+comptime AGA_ENC_IDENTITY: UInt32 = 0
+comptime AGA_ENC_GZIP: UInt32 = 1
+comptime AGA_ENC_DEFLATE: UInt32 = 2
+comptime AGA_ENC_BROTLI: UInt32 = 3
+comptime AGA_ENC_ZSTD: UInt32 = 4
+
+comptime AGA_ENC_CAP_GZIP: UInt32 = 1
+comptime AGA_ENC_CAP_BROTLI: UInt32 = 2
+comptime AGA_ENC_CAP_ZSTD: UInt32 = 4
+
+
+@always_inline
+def pal_net_codec_caps() -> UInt32:
+    return external_call["aga_net_codec_caps", UInt32]()
+
+
+def pal_net_decompress(
+    encoding: UInt32, src_addr: Int, src_len: Int, max_out_bytes: Int = 32 * 1024 * 1024
+) raises -> RawOwnedBytes:
+    var out_addr: Int = 0
+    var out_len: UInt64 = 0
+    var rc = external_call["aga_net_decompress", Int32](
+        encoding,
+        _u8_in(src_addr),
+        UInt64(src_len),
+        UInt64(max_out_bytes),
+        Pointer(to=out_addr),
+        Pointer(to=out_len),
+    )
+    if rc != AGA_NET_OK:
+        raise Error("HTTP content decompression failed with code " + String(rc))
+    return RawOwnedBytes(out_addr, Int(out_len))
+
+
+def pal_gpu_matvec_f32(
+    w_addr: Int, x_addr: Int, y_addr: Int, rows: Int, cols: Int, iters: Int = 1
+) raises -> Tuple[Float64, Float64]:
+    var vram_us: Float64 = 0.0
+    var pcie_us: Float64 = 0.0
+    var rc = external_call["aga_gpu_matvec_f32", Int32](
+        _optr(w_addr),
+        _optr(x_addr),
+        _optr(y_addr),
+        UInt32(rows),
+        UInt32(cols),
+        UInt32(iters),
+        Pointer(to=vram_us),
+        Pointer(to=pcie_us),
+    )
+    if rc != AGA_PAL_OK:
+        raise Error("GPU CUDA/NVRTC matvec failed or unavailable (code " + String(rc) + ")")
+    return Tuple[Float64, Float64](vram_us, pcie_us)
+
+
+@always_inline
+def pal_gpu_shutdown():
+    external_call["aga_gpu_shutdown", NoneType]()
+
+
+# ==================== Native Wayland / XCB Windowing ====================
+
+comptime AGA_WIN_BACKEND_NONE: UInt32 = 0
+comptime AGA_WIN_BACKEND_WAYLAND: UInt32 = 1
+comptime AGA_WIN_BACKEND_XCB: UInt32 = 2
+
+comptime AGA_EVENT_NONE: UInt32 = 0
+comptime AGA_EVENT_POINTER_MOVE: UInt32 = 1
+comptime AGA_EVENT_POINTER_BTN: UInt32 = 2
+comptime AGA_EVENT_KEY: UInt32 = 3
+comptime AGA_EVENT_RESIZE: UInt32 = 4
+comptime AGA_EVENT_TEXT_CHAR: UInt32 = 5
+comptime AGA_EVENT_POINTER_SCROLL: UInt32 = 6
+comptime AGA_EVENT_KEY_UP: UInt32 = 7
+
+comptime AGA_KEY_NONE: UInt32 = 0
+comptime AGA_KEY_ESC: UInt32 = 1
+comptime AGA_KEY_ENTER: UInt32 = 2
+comptime AGA_KEY_BACKSPACE: UInt32 = 3
+comptime AGA_KEY_DELETE: UInt32 = 4
+comptime AGA_KEY_TAB: UInt32 = 5
+comptime AGA_KEY_SPACE: UInt32 = 6
+comptime AGA_KEY_LEFT: UInt32 = 7
+comptime AGA_KEY_RIGHT: UInt32 = 8
+comptime AGA_KEY_UP: UInt32 = 9
+comptime AGA_KEY_DOWN: UInt32 = 10
+comptime AGA_KEY_HOME: UInt32 = 11
+comptime AGA_KEY_END: UInt32 = 12
+comptime AGA_KEY_PGUP: UInt32 = 13
+comptime AGA_KEY_PGDN: UInt32 = 14
+comptime AGA_KEY_F5: UInt32 = 15
+
+comptime AGA_MOD_SHIFT: UInt32 = 1
+comptime AGA_MOD_CTRL: UInt32 = 2
+comptime AGA_MOD_ALT: UInt32 = 4
+
+comptime AGA_MOUSE_LEFT: UInt32 = 1
+comptime AGA_MOUSE_MIDDLE: UInt32 = 2
+comptime AGA_MOUSE_RIGHT: UInt32 = 3
+comptime AGA_MOUSE_RELEASE_BIT: UInt32 = 0x100
+
+
+struct InputEvent(Copyable, Movable):
+    var kind: UInt32
+    var code: UInt32
+    var x: Float32
+    var y: Float32
+
+    def __init__(out self):
+        self.kind = 0
+        self.code = 0
+        self.x = 0.0
+        self.y = 0.0
+
+
+def _verify_input_event_abi():
+    comptime assert size_of[InputEvent]() == 16, "InputEvent must match C11 AgaInputEvent (16 B)"
+
+
+struct NativeWindow(Movable):
+    """Owning handle to a native Wayland (wl_shm) or XCB Linux browser window."""
+
+    var handle: Int
+
+    def __init__(out self, width: Int, height: Int, title: String) raises:
+        _verify_input_event_abi()
+        var ctitle = _alloc_cstr(title)
+        if ctitle == 0:
+            raise Error("Out of memory allocating window title")
+        var h = external_call["aga_win_open", Int](UInt32(width), UInt32(height), _u8_in(ctitle))
+        pal_free_aligned(ctitle)
+        if h == 0:
+            raise Error("Failed to open native Wayland or XCB window (no display server available)")
+        self.handle = h
+
+    def __init__(out self, *, deinit move: Self):
+        self.handle = move.handle
+
+    def __deinit__(deinit self):
+        if self.handle != 0:
+            external_call["aga_win_close", NoneType](_optr(self.handle))
+
+    def backend_name(self) -> String:
+        var b = external_call["aga_win_backend", UInt32](_optr(self.handle))
+        if b == AGA_WIN_BACKEND_WAYLAND:
+            return "Wayland"
+        if b == AGA_WIN_BACKEND_XCB:
+            return "XCB"
+        return "None"
+
+    @always_inline
+    def modifiers(self) -> UInt32:
+        return external_call["aga_win_modifiers", UInt32](_optr(self.handle))
+
+    def present_rgba(self, rgba_addr: Int, width: Int, height: Int) raises:
+        var rc = external_call["aga_win_present_rgba", Int32](
+            _optr(self.handle), _u8_in(rgba_addr), UInt32(width), UInt32(height)
+        )
+        if rc != AGA_PAL_OK:
+            raise Error("Failed to present RGBA framebuffer to native window")
+
+    def set_title(self, title: String):
+        var ctitle = _alloc_cstr(title)
+        if ctitle != 0:
+            external_call["aga_win_set_title", NoneType](_optr(self.handle), _u8_in(ctitle))
+            pal_free_aligned(ctitle)
+
+    def poll_events(
+        self, timeout_ms: Int, mut out_events: List[InputEvent]
+    ) -> Tuple[Int, Int, Bool]:
+        out_events.clear()
+        var cap = 64
+        var raw = pal_alloc_zeroed(cap * 16, 64)
+        var out_w: UInt32 = 0
+        var out_h: UInt32 = 0
+        var out_closed: UInt32 = 0
+        var n = external_call["aga_win_poll_events", UInt32](
+            _optr(self.handle),
+            Int32(timeout_ms),
+            _optr(raw),
+            UInt32(cap),
+            Pointer(to=out_w),
+            Pointer(to=out_h),
+            Pointer(to=out_closed),
+        )
+        if raw != 0:
+            var evp = Pointer[InputEvent, ImmutAnyOrigin](unsafe_from_address=raw)
+            for i in range(Int(n)):
+                out_events.append(evp[unsafe_offset=i].copy())
+            pal_free_aligned(raw)
+        return Tuple[Int, Int, Bool](Int(out_w), Int(out_h), out_closed != 0)
