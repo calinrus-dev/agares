@@ -1,35 +1,30 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/agares-github-header-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/brand/agares-github-header-light.png" />
-    <img src="docs/brand/agares-github-header-dark.png" alt="Agares — Clean-Room Data-Oriented Web Browser Engine in Mojo 1.2 + C11 PAL" width="100%" />
-  </picture>
-</p>
+# Agares
 
-<p align="center">
-  <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-10B981.svg" alt="License: MIT OR Apache-2.0" /></a>
-  <a href="https://github.com/calinrus-dev/agares/actions/workflows/ci.yml"><img src="https://github.com/calinrus-dev/agares/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <img src="https://img.shields.io/badge/Mojo-1.2.0-11141A.svg" alt="Mojo 1.2.0" />
-  <img src="https://img.shields.io/badge/PAL-Strict%20C11%20ASan%2FUBSan-11141A.svg" alt="C11 PAL" />
-</p>
+Agares is an experimental browser engine written in Mojo and C. It parses HTML and CSS, computes block and flex layouts, and renders to a Linux window or an image. It also exposes a semantic tree for programs that need the page structure.
 
-A clean-room, data-oriented web browser engine written in **Mojo 1.2** with a strict **C11 platform layer** (`pal/`), native **Wayland (`wl_shm`) + XCB** interactive windowing, 32-byte SIMD structural parsers, flat Structure-of-Arrays (SoA) DOM/CSS/Layout, cache-line `64 B` DisplayLists, a multi-threaded SIMD tile rasterizer, runtime-loaded **CUDA/NVRTC GPU compute**, and native local AI inference integrated with **DLPack v1.0** and **Modular MAX**.
+JavaScript, WebAssembly and CSS Grid are still on the [roadmap](docs/ROADMAP.md). Start with a local document. Pages that depend on client-side scripts will be incomplete.
 
-Agares completes the standalone Mojo 1.2 + C11 PAL systems trilogy alongside [**Malphas Engine**](https://github.com/calinrus-dev/malphas-engine) (Vulkan 1.3 + Planar ECS) and [**Phoenix**](https://github.com/calinrus-dev/phoenix) (SIMD/GPU multimedia engine), replacing legacy C++ pointer-chasing DOM trees, multi-decade dependency stacks, and cloud-tethered AI bolt-ons with a single typed Mojo codebase.
+## Render a sample
 
-> [!IMPORTANT]
-> **Honest Project Status (v0.2):** Agares ships an end-to-end native browser pipeline (`URL -> HTTP/TLS 1.3 + gzip/br/zstd -> 32B SIMD HTML5 -> SoA DOM -> SIMD CSS3/Cascade -> Block/Flex Layout -> 64B DisplayList -> MT SIMD RGBA8 Rasterizer + Wayland/XCB interactive window -> SemanticTree -> Tier-0 Mojo SIMD + Tier-1 CUDA/NVRTC GPU + Tier-2 Modular MAX Serve`) at **19.6 MiB** peak RSS with zero Blink/Gecko/WebKit/Skia dependencies. Vulkan 1.3 GPU compositing over the same `64 B` `DisplayCmd` buffer, HTTP/2–3, and clean-room JS/Wasm execution remain staged in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+From a Linux checkout with [Pixi](https://pixi.sh/) installed, run the following commands.
 
----
+```sh
+pixi install
+pixi run build
+./build/agares render examples/welcome.html -o welcome.ppm --viewport 800x450 -t 2
+./build/agares semantic examples/welcome.html --budget 256
+```
+
+The [CLI test](tests/test_cli.py#L103-L122) checks the image header and size and looks for expected text in the semantic output. It does not compare the image pixel by pixel.
 
 ## Platform & Capability Matrix
 
-Every row marked **Verified** is compiled and tested automatically by [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (`pixi run test`).
+For the current test matrix, see [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (`pixi run test`).
 
-| Subsystem | Status | What Works Today | Honest Limitations / Next |
+| Subsystem | Status | Scope | Limitations |
 | :--- | :---: | :--- | :--- |
 | **Strict C11 PAL (`pal/`)** | **Verified** | 64B aligned allocator, atomic-refcounted CoW `BufferRef`, **DLPack v1.0** (`kDLCPU`/`kDLCUDA`), hybrid-core work-stealing thread pool (`N-1` + caller, recursive-safe), safe `mmap`/buffered file I/O, runtime `dlopen` TLS 1.3 (`libssl`), `gzip`/`deflate`/`br`/`zstd` decoders, CUDA/NVRTC JIT + Vulkan loader probes, Modular MAX HTTP bridge, and zero-header `dlopen` **Wayland (`wl_shm`) + XCB** windowing — `0` warnings under `-Wall -Wextra -Werror`, `0` leaks under Clang ASan/UBSan. | `seccomp-bpf` / Landlock multi-process renderer sandboxing and Windows/macOS native window backends are planned in v0.3. |
-| **Interactive Native Shell (`agares open`)** | **Verified** | Native Wayland (`wl_shm` + `xdg-shell`) with automatic XCB fallback, true `0.0%` CPU idle wait (`poll(-1)`), editable URL bar (`Ctrl+L`), Back/Reload, `<a href>` click hit-testing over `LayoutTree`, smooth vertical scroll, live telemetry status bar, and toggleable `Ctrl+K` **AI/MAX sidebar** rendered by Agares's own `64 B` `DisplayList`. | Vulkan 1.3 GPU presentation, multi-tab chrome, and TrueType/HarfBuzz font shaping are next in the roadmap. |
+| **Interactive Native Shell (`agares open`)** | **Verified** | Native Wayland (`wl_shm` + `xdg-shell`) with automatic XCB fallback, blocking idle wait (`poll(-1)`), editable URL bar (`Ctrl+L`), Back/Reload, `<a href>` click hit-testing over `LayoutTree`, smooth vertical scroll, live telemetry status bar, and toggleable `Ctrl+K` **AI/MAX sidebar** rendered by Agares's own display list. | Vulkan 1.3 GPU presentation, multi-tab chrome, and TrueType/HarfBuzz font shaping are next in the roadmap. |
 | **6 Standalone Mojo 1.2 Libraries** | **Verified** | Strict unidirectional DAG (`aga_core`, `aga_net`, `aga_dom`, `aga_css`, `aga_layout`, `aga_ai`), isolated `-I` compilation (`pixi run test-standalone`), `mojo precompile --Werror` `.mojoc` packages, and source tarball (`pixi run dist`). | `.mojoc` binaries are pinned to Mojo 1.2.x; use `agares-libs-src-*.tar.gz` across compiler upgrades. |
 | **Networking & HTTP/1.1 (`aga_net`)** | **Verified** | 32B SIMD CRLF header parser, overflow-checked `chunked` decoder, streaming anti-zip-bomb `gzip`/`deflate`/`brotli`/`zstd` decompression (`dlopen`), duplicate `Content-Length` smuggling rejection, FNV-1a zero-copy `NetCache`, `file://`/`http://`/`https://` fetch with bounded redirects. | HTTP/2 HPACK and HTTP/3 QUIC transport are planned next. |
 | **HTML5 & SoA DOM (`aga_dom`)** | **Verified** | 32B SIMD structural tokenizer (**132.7 MB/s**), flat SoA `DomDocument` indexed by `Int32` with FNV-1a `StringInterner`, hard non-recursive depth/node caps (`MAX_DOM_DEPTH = 256`), and token-budgeted `SemanticTree` extractor (`135.3 us`). | Full WHATWG tree-construction adoption agency and SVG/MathML namespaces are planned. |
@@ -78,7 +73,7 @@ Every library compiles and passes tests in strict isolation (`pixi run test-stan
 ## CLI & Interactive Usage
 
 ```bash
-# Launch the interactive native Wayland/XCB browser window (0.0% idle CPU, Ctrl+L URL, Ctrl+K AI/MAX)
+# Launch the interactive native Wayland/XCB browser window (Ctrl+L URL, Ctrl+K AI/MAX)
 pixi run open
 ./build/agares open https://example.com
 
@@ -88,7 +83,7 @@ pixi run open
 # Parse HTML5 into SoA DOM with microsecond stats
 ./build/agares parse examples/welcome.html --stats
 
-# Compute Block/Flexbox layout and 64-byte DisplayList
+# Compute Block/Flexbox layout and 64-byte display commands
 ./build/agares layout examples/welcome.html --viewport 1280x720 --dump
 
 # Render page end-to-end with the multi-threaded Mojo SIMD tile rasterizer
